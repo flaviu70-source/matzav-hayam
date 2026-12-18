@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>מצב הים לצוללים</title>
+<meta name="theme-color" content="#0b3d5c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{--sea:#0b3d5c;--sea2:#0f5a85;--sand:#f4efe4;--ink:#12212c;--mut:#5b6b77;--line:#d9dfe4;--acc:#ff6a3d;--card:#fff;--good:#1f9d55;--fair:#d9a400;--bad:#e2572b;--nogo:#b3123a}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;font:15px/1.5 Heebo,Arial,sans-serif;color:var(--ink);background:var(--sand);overflow:hidden}
+button,select,input,textarea{font:inherit}
+header{height:56px;background:var(--sea);color:#fff;display:flex;align-items:center;gap:14px;padding:0 16px}
+header h1{font-size:20px;margin:0;font-weight:800;white-space:nowrap}
+header .sub{opacity:.8;font-size:13px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+header .upd{margin-inline-start:auto;font-size:12px;opacity:.85;white-space:nowrap}
+#app{display:grid;grid-template-columns:430px 1fr;height:calc(100% - 56px)}
+#side{background:var(--card);border-inline-end:1px solid var(--line);display:flex;flex-direction:column;overflow:hidden}
+#map{height:100%;background:#aad3df}
+.tabs{display:flex;border-bottom:1px solid var(--line)}
+.tabs button{flex:1;border:0;background:none;padding:12px 4px;cursor:pointer;color:var(--mut);font-weight:500;border-bottom:3px solid transparent;min-height:44px}
+.tabs button.on{color:var(--sea);border-bottom-color:var(--acc);font-weight:700}
+.pane{display:none;overflow:auto;flex:1;padding:14px}
+.pane.on{display:block}
+h2{font-size:19px;margin:4px 0 6px;line-height:1.2}
+h3{font-size:15px;margin:16px 0 6px;color:var(--sea)}
+.muted{color:var(--mut);font-size:13px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+input[type=search],select,textarea,input[type=text]{border:1px solid var(--line);border-radius:8px;padding:9px 10px;font-size:16px;background:#fff;color:var(--ink)}
+input[type=search]{width:100%}
+.chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 12px;cursor:pointer;font-size:14px;min-height:36px}
+.chip.on{background:var(--sea);color:#fff;border-color:var(--sea)}
+.btn{background:var(--acc);color:#fff;border:0;border-radius:8px;padding:10px 14px;font-weight:700;cursor:pointer;min-height:44px}
+.btn.alt{background:var(--sea2)}
+.btn:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.list{margin:10px 0 0;padding:0;list-style:none}
+.list li{display:flex;gap:10px;align-items:center;padding:9px 6px;border-bottom:1px solid var(--line);cursor:pointer}
+.list li:hover{background:#f2f7fa}
+.dot{width:14px;height:14px;border-radius:50%;flex:none;border:2px solid #0003}
+.dot.ap{border-style:dashed}
+.list .nm{font-weight:500}
+.list .meta{font-size:12px;color:var(--mut)}
+.list .hs{margin-inline-start:auto;font-weight:700;font-size:14px;white-space:nowrap}
+.now{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin:10px 0}
+.kpi{background:#f3f7fa;border-radius:10px;padding:8px 10px}
+.kpi b{display:block;font-size:24px;line-height:1.1;color:var(--sea)}
+.kpi span{font-size:12px;color:var(--mut)}
+.rate{display:inline-block;padding:3px 10px;border-radius:999px;color:#fff;font-weight:700;font-size:13px}
+.week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-top:6px}
+.day{border:1px solid var(--line);border-radius:8px;padding:6px 2px;text-align:center;cursor:pointer;background:#fff;font-size:12px}
+.day.on{outline:3px solid var(--acc);outline-offset:-2px}
+.day .bar{height:54px;display:flex;align-items:flex-end;justify-content:center}
+.day .bar i{display:block;width:60%;border-radius:4px 4px 0 0}
+.day b{display:block;font-size:13px}
+.arr{display:inline-block;width:16px;height:16px;vertical-align:middle}
+#chart{width:100%;height:170px;display:block;margin-top:6px}
+.hours{display:flex;gap:4px;overflow-x:auto;padding:4px 0 8px;scroll-snap-type:x mandatory}
+.hours button{flex:none;scroll-snap-align:start;border:1px solid var(--line);background:#fff;border-radius:8px;padding:4px 6px;min-width:46px;cursor:pointer;font-size:12px;line-height:1.25}
+.hours button.on{background:var(--sea);color:#fff}
+table{border-collapse:collapse;width:100%;font-size:14px}
+td,th{padding:6px 6px;border-bottom:1px solid var(--line);text-align:start;vertical-align:top}
+th{color:var(--mut);font-weight:500;font-size:13px}
+.links a{display:inline-block;margin:3px 0 3px 10px;color:var(--sea2)}
+.cam{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
+#anim{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);z-index:1100;background:#fff;border-radius:12px;box-shadow:0 4px 20px #0003;padding:10px 14px;display:none;gap:10px;align-items:center;width:min(560px,92%)}
+#anim.on{display:flex}
+#anim input{flex:1}
+#anim .t{font-weight:700;white-space:nowrap;min-width:90px}
+#legend{background:#fffe;padding:6px 8px;border-radius:8px;font-size:11px;box-shadow:0 1px 6px #0002;direction:ltr}
+#legend .scale{width:210px;height:12px;border-radius:3px}
+#legend .lab{display:flex;justify-content:space-between}
+.warn{background:#fff4e0;border:1px solid #f1d49b;border-radius:8px;padding:8px 10px;font-size:13px;margin:8px 0}
+.src td:first-child{font-weight:700;white-space:nowrap}
+.ok{color:var(--good);font-weight:700}
+#mapwrap{position:relative;height:100%}
+.leaflet-container{font:inherit}
+.wa{pointer-events:none}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid #fff6;border-top-color:#fff;border-radius:50%;animation:sp 1s linear infinite;vertical-align:middle}
+@keyframes sp{to{transform:rotate(360deg)}}
+@media (max-width:860px){body{overflow:auto}#app{grid-template-columns:1fr;grid-template-rows:46vh auto;height:auto}#mapwrap{order:-1;height:46vh}#side{border:0}.pane{overflow:visible}header .sub{display:none}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>מצב הים לצוללים</h1>
+  <div class="sub">גובה גלים, רוח ומצלמות חוף לאתרי הצלילה מתוך הספר "ספינות טרופות בחופי הים התיכון"</div>
+  <div class="upd" id="upd">טוען נתונים…</div>
+</header>
+<div id="app">
+  <aside id="side">
+    <nav class="tabs" role="tablist">
+      <button class="on" data-t="sites">אתרים</button>
+      <button data-t="fc">תחזית לאתר</button>
+      <button data-t="src">מקורות וסקר</button>
+      <button data-t="imp">הוספת אתרים</button>
+    </nav>
+
+    <section class="pane on" id="p-sites">
+      <input type="search" id="q" placeholder="חיפוש ספינה או אזור (למשל: שירה, חוגלה, נהריה)">
+      <div class="row" style="margin-top:8px"><select id="regF" aria-label="אזור" style="flex:1"></select></div>
+      <div class="row" style="margin-top:6px" id="typeF">
+        <button class="chip on" data-v="all">כל העומקים</button>
+        <button class="chip" data-v="shore">מהחוף, עד 6 מ׳</button>
+        <button class="chip" data-v="rec">ספורטיבי 7–40 מ׳</button>
+        <button class="chip" data-v="tech">טכני, מעל 40 מ׳</button>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn alt" id="natBtn">מפת גלים ארצית לשעה שנבחרה</button>
+      </div>
+      <p class="muted" style="margin:8px 0 0">כל האתרים מתוך הספר (מהדורה סופית). צבע הנקודה = גובה הגל עכשיו (סולם ISRAMAR). מסגרת סגולה מקווקוות = נ"צ מכתב היד, כי קוד ה-QR בספר הוא קישור שעוד לא פוענח.</p>
+      <ul class="list" id="list"></ul>
+    </section>
+
+    <section class="pane" id="p-fc">
+      <div id="fcEmpty" class="muted">בחרו אתר מהרשימה או מהמפה.</div>
+      <div id="fc" hidden>
+        <h2 id="fName"></h2>
+        <div class="muted" id="fMeta"></div>
+        <div class="now" id="fNow"></div>
+        <div id="fRate"></div>
+        <h3>7 ימים קדימה (מקסימום יומי)</h3>
+        <div class="week" id="week"></div>
+        <h3 id="dayTitle">שעות היום</h3>
+        <svg id="chart" aria-label="גרף גובה גל ורוח לאורך היום"></svg>
+        <div class="hours" id="hours"></div>
+        <h3 id="detTitle">התחזית לשעה שנבחרה</h3>
+        <table id="det"></table>
+        <div class="row" style="margin-top:10px">
+          <button class="btn" id="animBtn">הנפשת 4 השעות הבאות</button>
+        </div>
+        <h3>מצלמות חוף קרובות</h3>
+        <div id="cams"></div>
+        <h3>עוד מקורות לאתר הזה</h3>
+        <div class="links" id="links"></div>
+      </div>
+    </section>
+
+    <section class="pane" id="p-src"></section>
+
+    <section class="pane" id="p-imp">
+      <h2>הוספת אתרים משלכם</h2>
+      <p class="muted">שורה לכל אתר: <b>שם, קו רוחב, קו אורך, עומק, ים</b>. הים: med / red / kin (ברירת מחדל med). אפשר לכתוב קואורדינטות עשרוניות (32.9095), במעלות-דקות-שניות (32°54'34.1" או 32.54.34.1) או במעלות ודקות עשרוניות (31.47.834).</p>
+      <textarea id="impTxt" rows="8" style="width:100%" placeholder="הצוללת שירה, 32°54'34.1&quot;, 34°58'14.6&quot;, 32, med"></textarea>
+      <div class="row" style="margin-top:8px">
+        <button class="btn" id="impBtn">הוספה למפה</button>
+        <button class="btn alt" id="expBtn">העתקת האתרים שלי</button>
+        <button class="chip" id="clrBtn">מחיקת האתרים שלי</button>
+      </div>
+      <p id="impMsg" class="muted"></p>
+      <p class="muted">האתרים נשמרים בדפדפן הזה בלבד.</p>
+    </section>
+  </aside>
+  <div id="mapwrap">
+    <div id="map"></div>
+    <div id="anim">
+      <button class="btn" id="play" aria-label="נגן">▶</button>
+      <input type="range" dir="rtl" id="slider" min="0" max="16" value="0" aria-label="זמן בהנפשה">
+      <span class="t" id="animT"></span>
+      <button class="chip" id="animX">סגירה</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+// ---------- data ----------
+// Sites ONLY from the book "ספינות טרופות בחופי הים התיכון" (Flaviu Varga), final edition rev14 (April 2026)
+// acc: e = decoded from the book QR code, m = book QR is a map link not yet decoded (coordinates from the manuscript), x = no coordinates
+const RAW=[["נעמת כרים", "med", "shore", 33.0716111, 35.0945, "3–5", "e", "נהריה והצפון", "סביב האי נחליאלי, אכזיב"], ["הגוררת איתנה", "med", "rec", 33.040367, 35.076917, "27", "e", "נהריה והצפון", ""], ["S.S. Ardoe", "med", "shore", 33.0398056, 35.0813333, "5", "e", "נהריה והצפון", "כניסה לים מהחוף: 33.03983, 35.09794"], ["ספינת הדיג ניצן", "med", "rec", 33.0337, 35.07045, "24", "e", "נהריה והצפון", ""], ["האומות המאוחדות", "med", "shore", 33.00825, 35.0880833, "2", "e", "נהריה והצפון", "על חוף הים"], ["האונייה הטורקית", "med", "rec", 33.00835, 35.071983, "5–7", "e", "נהריה והצפון", ""], ["אח\"י כידון ואנדרטת שייטת 13", "med", "rec", 33.003933, 35.0493, "26", "e", "נהריה והצפון", ""], ["סירת הדיג של עכו", "med", "tech", 32.954017, 34.951017, "45", "e", "עכו", ""], ["תיאודור הרצל", "med", "shore", 32.9211667, 35.07275, "2", "e", "עכו", "עכו"], ["הצוללת שירה (Scirè)", "med", "rec", 32.909342, 34.970504, "33", "e", "עכו", ""], ["הדוברה הדרג׳ר", "med", "tech", 32.876917, 34.9213, "48", "e", "חיפה", ""], ["לאוניד", "med", "rec", 32.86978, 34.954305, "30", "e", "חיפה", ""], ["הדוברה רלו", "med", "rec", 32.8596, 35.021717, "22", "e", "חיפה", ""], ["MV Shelly", "med", "rec", 32.849, 35.001667, "20", "e", "חיפה", "חלק 2: 32.8484, 35.00178"], ["MV Dogruyollar II", "med", "rec", 32.841233, 34.973967, "12", "e", "חיפה", ""], ["ספינת הקיטור האיטלקית", "med", "rec", 32.841097, 34.945193, "13", "e", "חיפה", ""], ["חיים ארלוזורוב", "med", "shore", 32.835458, 34.979691, "6", "e", "חיפה", "מול בה\"ד חיל הים, בת גלים"], ["S.S. Empire Kumari", "med", "rec", 32.834167, 35.029183, "", "e", "חיפה", ""], ["גבי ודבי", "med", "rec", 32.8215, 34.93875, "18", "e", "חיפה", "דבי: 32.82135, 34.93948"], ["הדוברה אנה", "med", "rec", 32.819717, 34.935567, "18", "e", "חיפה", ""], ["המזדקרת", "med", "tech", 32.812283, 34.8876, "60", "e", "חיפה", ""], ["כרמל", "med", "tech", 32.812717, 34.899167, "55", "e", "חיפה", ""], ["לונה", "med", "tech", 32.800133, 34.8848, "55", "e", "חיפה", ""], ["Trinacria Primo", "med", "rec", 32.797, 34.924733, "30", "e", "חיפה", "ירכתיים; חרטום: 32.79733, 34.92492 (ליד אח\"י מזנק)"], ["אח\"י מזנק", "med", "rec", 32.797533, 34.924217, "33", "e", "חיפה", "מול חוף דדו"], ["הקורבטה", "med", "tech", 32.772817, 34.858917, "75", "e", "חיפה", ""], ["נחתות מכוניות (נמ\"כ)", "med", "shore", 32.70707, 34.93629, "4", "e", "עתלית, דור וקיסריה", "נמ\"כ נוספת: 32.70605, 34.93843"], ["S.S. Zealand", "med", "tech", 32.67046, 34.826687, "83", "e", "עתלית, דור וקיסריה", "נקודה נוספת: 32.66903, 34.82630"], ["ספינת דיג נץ תמ 90", "med", "shore", 32.64998, 34.92533, "0", "m", "עתלית, דור וקיסריה", "על חוף הבונים"], ["S.S. Wallsend", "med", "shore", 32.63443, 34.92089, "2–5", "m", "עתלית, דור וקיסריה", ""], ["הסקונר של ג׳סר א-זרקא", "med", "tech", 32.59415, 34.81585, "68", "e", "עתלית, דור וקיסריה", ""], ["אילת (Eilath)", "med", "shore", 32.50283, 34.88897, "2", "m", "עתלית, דור וקיסריה", "קיסריה"], ["ספינת הדיג של בית ינאי", "med", "shore", 32.37308, 34.85889, "1", "m", "נתניה", ""], ["הגוררת אשקלון 9", "med", "tech", 32.371933, 34.757733, "55", "e", "נתניה", ""], ["סירה 55", "med", "tech", 32.368583, 34.761183, "55", "e", "נתניה", ""], ["הדוברה של נתניה", "med", "rec", 32.32845, 34.8304, "21", "e", "נתניה", ""], ["MV Athelmonarch", "med", "tech", null, null, "170", "x", "נתניה", "אין נ\"צ בספר: \"כ-16 ק\"מ מחופי ישראל\""], ["ספינת הר הזבל של נתניה", "med", "shore", 32.29066, 34.83661, "2", "m", "נתניה", ""], ["ספינת הדיג מנתניה", "med", "tech", 32.290433, 34.779767, "43", "e", "נתניה", ""], ["הדוברה והמנוף מאודים", "med", "rec", 32.274583, 34.803333, "30", "e", "נתניה", "דוברה: 32.27453, 34.80325"], ["חופה של גוררת עבודה", "med", "rec", 32.21965, 34.795067, "20", "e", "הרצליה", ""], ["S.S. Hilda", "med", "shore", 32.216138, 34.814195, "3–5", "m", "הרצליה", ""], ["סער", "med", "shore", 32.208944, 34.811444, "2–3", "m", "הרצליה", ""], ["סינבד", "med", "rec", 32.195533, 34.773533, "30", "e", "הרצליה", ""], ["גל עוז", "med", "rec", 32.1776, 34.777833, "27", "e", "הרצליה", ""], ["ספינת התיבות", "med", "tech", 32.173233, 34.694317, "50", "e", "הרצליה", ""], ["אלקטרודג", "med", "tech", 32.150867, 34.703, "45", "e", "הרצליה", ""], ["רב החובל זאב הים", "med", "rec", 32.064267, 34.731867, "32", "e", "תל אביב-יפו", "כ-2 ק\"מ מחוף תל אביב"], ["קדמה", "med", "shore", 32.05625, 34.75005, "3", "m", "תל אביב-יפו", "צמוד לסלע אנדרומדה, נמל יפו"], ["S.S. Ivan Gorthon", "med", "shore", 32.05464, 34.74903, "5", "m", "תל אביב-יפו", ""], ["בית הקברות לספינות טרופות של יפו", "med", "shore", null, null, "5", "x", "תל אביב-יפו", "בספר שני קודי QR מסוג קישור, שלא פוענחו עדיין"], ["S.S. Bilbeis", "med", "shore", 32.037752, 34.739466, "6", "m", "תל אביב-יפו", "כניסה מחוף גבעת עלייה"], ["הכלובים", "med", "tech", 32.03385, 34.60645, "70", "e", "תל אביב-יפו", "אתר ללא כלי שיט"], ["Kemal Okan", "med", "tech", 32.017883, 34.658367, "42", "e", "תל אביב-יפו", ""], ["הדוברה מפלמחים", "med", "shore", 31.930483, 34.699083, "6", "m", "יבנה ופלמחים", ""], ["צריח טנק T-54", "med", "shore", 31.927971, 34.694036, "3", "m", "יבנה ופלמחים", ""], ["ספינת השלום (Peace)", "med", "tech", 31.9224, 34.538483, "87", "e", "יבנה ופלמחים", ""], ["אריה", "med", "rec", 31.895383, 34.6529, "27", "e", "יבנה ופלמחים", ""], ["יבנה", "med", "rec", 31.8952, 34.617933, "38", "e", "יבנה ופלמחים", ""], ["Bilkur (אוניית הקמח)", "med", "rec", 31.833805, 34.63625, "15", "m", "אשדוד", ""], ["אשקלון 5", "med", "rec", 31.826617, 34.576733, "39", "e", "אשדוד", ""], ["רגל אסדה", "med", "tech", 31.819683, 34.497217, "62", "e", "אשדוד", ""], ["אלישע", "med", "rec", 31.797283, 34.59815, "27", "e", "אשדוד", ""], ["גלרם", "med", "rec", 31.79345, 34.601517, "29", "e", "אשדוד", ""], ["הדוברה ההפוכה", "med", "rec", 31.782633, 34.580633, "35", "e", "אשדוד", ""], ["סי-גארד", "med", "rec", 31.7175, 34.53295, "32", "e", "אשקלון", "כשני ק\"מ מהחוף"], ["חוגלה", "med", "rec", 31.69735, 34.536067, "28", "e", "אשקלון", ""], ["הדוברה של אשקלון", "med", "rec", 31.6886, 34.545183, "18", "e", "אשקלון", ""]];
+const CAMS=[
+['הילטון, תל אביב','https://beachcam.co.il/yamit.html',32.087,34.770],
+['חוף אביב (דולפינריום), ת"א','https://beachcam.co.il/dolfinarium.html',32.072,34.763],
+['יפו','https://beachcam.co.il/yafo.html',32.058,34.754],
+['זבולון, הרצליה','https://beachcam.co.il/zvulun.html',32.158,34.796],
+['מרינה צפון, הרצליה','https://beachcam.co.il/marina.html',32.164,34.794],
+['דרומי, הרצליה','https://beachcam.co.il/dromi2.html',32.152,34.797],
+['בת גלים, חיפה','https://beachcam.co.il/batgalim.html',32.832,34.981],
+['מרידיאן, חיפה','https://beachcam.co.il/meridian.html',32.814,34.957],
+['הקריות, חיפה','https://beachcam.co.il/krayot.html',32.840,35.070],
+['קזינו (Backdoor), חיפה','https://beachcam.co.il/backdoor.html',32.828,34.975],
+['עגולים, אשדוד (surf-forecast)','https://www.surf-forecast.com/breaks/Igolim-Ashdod/webcams/latest',31.820,34.645],
+['חוף גיל, אשדוד (surf-forecast)','https://www.surf-forecast.com/breaks/Hofgil/webcams/latest',31.775,34.625],
+['שמשון, אשקלון (surf-forecast)','https://www.surf-forecast.com/breaks/Ashkelon/webcams/latest',31.665,34.548],
+['זיקים (surf-forecast)','https://www.surf-forecast.com/breaks/Ziqim-Beach/webcams/latest',31.610,34.515]
+];
+const KIN=[[32.882,35.575],[32.880,35.600],[32.885,35.620],[32.870,35.640],[32.845,35.650],[32.820,35.648],[32.790,35.640],[32.760,35.635],[32.730,35.620],[32.710,35.600],[32.705,35.585],[32.715,35.570],[32.745,35.560],[32.770,35.548],[32.790,35.540],[32.815,35.525],[32.835,35.515],[32.850,35.520],[32.865,35.535],[32.875,35.548]];
+const RED=[[29.553,34.955],[29.545,34.975],[29.535,34.995],[29.52,35.0],[29.48,34.99],[29.40,34.975],[29.30,34.96],[29.15,34.93],[29.0,34.89],[29.0,34.74],[29.15,34.79],[29.30,34.84],[29.40,34.87],[29.47,34.895],[29.49,34.905],[29.505,34.917],[29.52,34.93],[29.535,34.94],[29.548,34.948]];
+const SEA_NAME={med:'הים התיכון',red:'מפרץ אילת',kin:'כנרת'};
+const TYPE_NAME={shore:'מהחוף / רדוד',rec:'ספורטיבי',tech:'טכני',wreck:'ספינה טרופה'};
+const REGIONS=['נהריה והצפון','עכו','חיפה','עתלית, דור וקיסריה','נתניה','הרצליה','תל אביב-יפו','יבנה ופלמחים','אשדוד','אשקלון'];
+const DAYS=['א׳','ב׳','ג׳','ד׳','ה׳','ו׳','ש׳'];
+const MARINE='https://marine-api.open-meteo.com/v1/marine';
+const WX='https://api.open-meteo.com/v1/forecast';
+const MODELS=[['ecmwf_wam025','ECMWF WAM'],['meteofrance_wave','Météo-France MFWAM'],['ncep_gfswave016','NOAA GFS-Wave']];
+
+let USER=[];try{USER=JSON.parse(localStorage.getItem('diveSitesUser')||'[]')}catch(e){}
+let SITES=[];
+const buildSites=()=>{SITES=RAW.concat(USER).map((r,i)=>({id:i,name:r[0],sea:r[1],type:r[2],lat:r[3],lon:r[4],depth:r[5],acc:r[6],city:r[7]||'',note:r[8]||'',user:i>=RAW.length}))};
+buildSites();
+
+// ---------- helpers ----------
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const STOPS=[[0,'#d7f7f7'],[0.25,'#a6e8ef'],[0.5,'#6fd0e0'],[0.75,'#58c7b0'],[1,'#58d16e'],[1.5,'#a3dd57'],[2,'#ece63f'],[2.5,'#d8c22e'],[3,'#f8a13c'],[3.5,'#ef5f35'],[4,'#f070c0'],[4.5,'#e03da7'],[5,'#6c58c8'],[6,'#4a2aa3'],[7,'#555555']];
+const hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+const colorFor=v=>{if(v==null||isNaN(v))return '#bbbbbb';if(v<=0)return STOPS[0][1];for(let i=1;i<STOPS.length;i++){if(v<=STOPS[i][0]){const[a,ca]=STOPS[i-1],[b,cb]=STOPS[i];const f=(v-a)/(b-a),A=hex(ca),B=hex(cb);return 'rgb('+A.map((x,k)=>Math.round(x+(B[k]-x)*f)).join(',')+')'}}return STOPS[STOPS.length-1][1]};
+const seaState=h=>h==null?'—':h<0.1?'חלק':h<0.5?'נוח':h<1.25?'גלי':h<2.5?'גבה גלים':h<4?'סוער':'סוער מאוד';
+const kt=k=>k/1.852;
+const DIRS=['צ','צ-צמ','צמ','מ-צמ','מ','מ-דמ','דמ','ד-דמ','ד','ד-דמע','דמע','מע-דמע','מע','מע-צמע','צמע','צ-צמע'];
+const dirName=d=>d==null?'':DIRS[Math.round(((d%360)+360)%360/22.5)%16];
+const arrow=(fromDeg,c='#0b3d5c',s=16)=>`<svg class="arr" width="${s}" height="${s}" viewBox="0 0 20 20" style="transform:rotate(${(fromDeg+180)%360}deg)"><path d="M10 1 L15 12 L10 9.5 L5 12 Z M9 9 h2 v10 h-2z" fill="${c}"/></svg>`;
+const rating=(h,w,g,deep)=>{if(h==null)return['—','#888'];const lim=deep?[0.7,1.1,1.5]:[0.5,0.9,1.3];if(h>lim[2]||(g||0)>45||w>38)return['לא מומלץ','var(--nogo)'];if(h>lim[1]||w>28)return['קשה','var(--bad)'];if(h>lim[0]||w>18)return['סביר','var(--fair)'];return['טוב','var(--good)']};
+const median=a=>{const b=a.filter(x=>x!=null).sort((x,y)=>x-y);if(!b.length)return null;const m=b.length>>1;return b.length%2?b[m]:(b[m-1]+b[m])/2};
+const r2=v=>v==null?null:Math.round(v*100)/100;
+const fmtM=v=>v==null?'—':(v<1?Math.round(v*100)+' ס"מ':v.toFixed(2)+' מ׳');
+const dist=(a,b,c,d)=>{const R=6371,t=Math.PI/180,x=(d-b)*t*Math.cos((a+c)/2*t),y=(c-a)*t;return R*Math.hypot(x,y)};
+const inPoly=(lat,lon,P)=>{let c=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const[yi,xi]=P[i],[yj,xj]=P[j];if(((yi>lat)!==(yj>lat))&&(lon<(xj-xi)*(lat-yi)/(yj-yi)+xi))c=!c}return c};
+const polyOf=s=>s.sea==='kin'?KIN:s.sea==='red'?RED:null;
+// fetch-limited wave growth (JONSWAP / CEM deep water)
+const rayFetch=(lat,lon,from,P)=>{let la=lat,lo=lon;const cen=P.reduce((a,p)=>[a[0]+p[0]/P.length,a[1]+p[1]/P.length],[0,0]);for(let k=0;k<60&&!inPoly(la,lo,P);k++){la+=(cen[0]-la)*0.05;lo+=(cen[1]-lo)*0.05}if(!inPoly(la,lo,P))return 0;const b=from*Math.PI/180,st=100;let d=0;while(d<60000){d+=st;const y=la+d*Math.cos(b)/111320,x=lo+d*Math.sin(b)/(111320*Math.cos(la*Math.PI/180));if(!inPoly(y,x,P))break}return d};
+const fetchWave=(kmh,from,lat,lon,P)=>{const U=kmh/3.6,g=9.81;if(!U||U<0.5)return{hs:0,tp:0,F:0};const F=rayFetch(lat,lon,from,P);if(!F)return{hs:0,tp:0,F:0};const hs=Math.min(0.0016*U*Math.sqrt(F/g),0.2433*U*U/g);const tp=Math.min(0.2857*U/g*Math.cbrt(g*F/(U*U)),8.13*U/g);return{hs,tp,F}};
+const RED_PT=[29.45,34.90];
+const marinePoints=s=>s.sea==='red'?[RED_PT]:[[s.lat,s.lon],[s.lat,s.lon-0.04],[s.lat,s.lon-0.1]];
+const getJ=async u=>{const r=await fetch(u);if(!r.ok)throw new Error(r.status+' '+(await r.text()).slice(0,120));return r.json()};
+const coordQ=pts=>'latitude='+pts.map(p=>p[0].toFixed(4)).join(',')+'&longitude='+pts.map(p=>p[1].toFixed(4)).join(',');
+const arr=x=>Array.isArray(x)?x:[x];
+const nowKey=()=>{const p=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Jerusalem',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',hourCycle:'h23'}).formatToParts(new Date());const g=t=>p.find(x=>x.type===t).value;return g('year')+'-'+g('month')+'-'+g('day')+'T'+g('hour')+':00'};
+
+// ---------- map ----------
+const map=L.map('map',{zoomControl:true}).setView([31.9,34.9],8);
+const base={
+ 'מפה':L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{maxZoom:18,attribution:'© OpenStreetMap © CARTO'}),
+ 'ים ועומקים':L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Base/MapServer/tile/{z}/{y}/{x}',{maxZoom:13,attribution:'Esri, GEBCO, NOAA'}),
+ 'לוויין':L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:18,attribution:'Esri'})
+};
+base['מפה'].addTo(map);map.createPane('grid').style.zIndex=350;L.control.layers(base,null,{position:'topleft'}).addTo(map);
+const leg=L.control({position:'bottomleft'});leg.onAdd=()=>{const d=L.DomUtil.create('div');d.id='legend';d.innerHTML='<div style="direction:rtl;font-weight:700">גובה גל משמעותי (מ׳)</div><div class="scale" style="background:linear-gradient(90deg,'+STOPS.map(s=>s[1]+' '+(s[0]/7*100)+'%').join(',')+')"></div><div class="lab"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span></div>';return d};leg.addTo(map);
+const markers={};
+const CUR={};// id -> {hs,ws,wd}
+const drawMarkers=()=>{for(const k in markers)markers[k].remove();for(const s of SITES){if(s.lat==null)continue;const c=CUR[s.id];const m=L.circleMarker([s.lat,s.lon],{radius:s.type==='shore'?6:8,color:s.acc==='m'?'#7a5cc4':'#0b3d5c',weight:2,dashArray:s.acc==='m'?'4 3':null,fillColor:colorFor(c?.hs),fillOpacity:.95}).addTo(map);m.bindTooltip(`<b>${esc(s.name)}</b>${s.acc==='m'?' (נ"צ מכתב היד)':''}<br>${c?'גל '+fmtM(c.hs)+' · רוח '+Math.round(c.ws)+' קמ"ש':''}`,{direction:'top'});m.on('click',()=>selectSite(s.id));markers[s.id]=m}};
+
+// ---------- list ----------
+let regF='all',typeF='all';
+const renderList=()=>{const q=$('#q').value.trim();const L2=SITES.filter(s=>(regF==='all'||s.city===regF)&&(typeF==='all'||s.type===typeF)&&(!q||(s.name+' '+s.city+' '+s.note).includes(q)));
+ $('#list').innerHTML=L2.map(s=>{const c=CUR[s.id];return `<li data-id="${s.id}"><span class="dot" style="background:${s.lat==null?'#fff':colorFor(c?.hs)};${s.acc==='m'?'border:2px dashed #7a5cc4':''}${s.lat==null?'border:2px dashed #999':''}"></span><div><div class="nm">${esc(s.name)}</div><div class="meta">${esc(s.city)} · ${TYPE_NAME[s.type]||''}${s.depth?' · '+esc(s.depth)+' מ׳':''}${s.user?' · שלי':''}${s.acc==='x'?' · <b>אין נ"צ במפה</b>':s.acc==='m'?' · נ"צ מכתב היד':''}</div></div><span class="hs">${c?fmtM(c.hs):''}</span></li>`}).join('')||'<li class="muted">לא נמצאו אתרים</li>'};
+$('#list').addEventListener('click',e=>{const li=e.target.closest('li[data-id]');if(li)selectSite(+li.dataset.id)});
+$('#q').addEventListener('input',renderList);
+const chipGroup=(id,cb)=>$(id).addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;$(id).querySelectorAll('.chip').forEach(x=>x.classList.toggle('on',x===b));cb(b.dataset.v);renderList()});
+const fillReg=()=>{const regs=REGIONS.filter(r=>SITES.some(s=>s.city===r)).concat([...new Set(SITES.map(s=>s.city))].filter(r=>!REGIONS.includes(r)));$('#regF').innerHTML='<option value="all">כל האזורים ('+SITES.length+' אתרים)</option>'+regs.map(r=>`<option value="${esc(r)}">${esc(r)} (${SITES.filter(s=>s.city===r).length})</option>`).join('')};fillReg();
+$('#regF').addEventListener('change',e=>{regF=e.target.value;renderList();const pts=SITES.filter(s=>s.lat!=null&&(regF==='all'||s.city===regF)).map(s=>[s.lat,s.lon]);if(pts.length)map.fitBounds(pts,{padding:[30,30],maxZoom:12})});
+chipGroup('#typeF',v=>{typeF=v});
+const tabs=$('.tabs');const showTab=t=>{tabs.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.id==='p-'+t))};
+tabs.addEventListener('click',e=>{const b=e.target.closest('button');if(b)showTab(b.dataset.t)});
+
+// ---------- current conditions for all sites ----------
+const loadCurrent=async()=>{
+ try{
+  const ids=SITES.map(s=>s.id);
+  const GS=SITES.filter(s=>s.lat!=null);const wxPts=GS.map(s=>[s.lat,s.lon]);
+  const medS=GS.filter(s=>s.sea==='med');
+  const chunks=(a,n)=>a.reduce((r,x,i)=>(i%n?r[r.length-1].push(x):r.push([x]),r),[]);
+  const wx=[];for(const c of chunks(wxPts,80)){const j=await getJ(`${WX}?${coordQ(c)}&current=wind_speed_10m,wind_direction_10m,wind_gusts_10m&timezone=Asia/Jerusalem`);wx.push(...arr(j))}
+  const mPts=medS.map(s=>[s.lat,s.lon-0.04]).concat([RED_PT]);
+  const mx=[];for(const c of chunks(mPts,80)){const j=await getJ(`${MARINE}?${coordQ(c)}&current=wave_height&timezone=Asia/Jerusalem`);mx.push(...arr(j))}
+  const redHs=mx[mx.length-1]?.current?.wave_height??0;
+  GS.forEach((s,i)=>{const w=wx[i]?.current||{};const ws=w.wind_speed_10m??0,wd=w.wind_direction_10m??0;let hs=null;
+   if(s.sea==='med'){hs=mx[medS.indexOf(s)]?.current?.wave_height??null}
+   else if(s.sea==='kin'){hs=fetchWave(ws,wd,s.lat,s.lon,KIN).hs}
+   else{const f=fetchWave(ws,wd,s.lat,s.lon,RED).hs;hs=Math.hypot(redHs,f)}
+   CUR[s.id]={hs,ws,wd,g:w.wind_gusts_10m}});
+  $('#upd').textContent='עודכן '+new Date().toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'})+' · Open-Meteo';
+ }catch(e){$('#upd').textContent='שגיאה בטעינת נתונים: '+e.message}
+ drawMarkers();renderList();
+};
+
+// ---------- site forecast ----------
+let SEL=null,F=null,dSel=0,hSel=0;
+const loadSite=async s=>{
+ const pts=marinePoints(s);
+ const mvars='wave_height,wave_direction,wave_period,swell_wave_height,swell_wave_direction,swell_wave_period,wind_wave_height,sea_surface_temperature';
+ const [wx,mb,me]=await Promise.all([
+  getJ(`${WX}?latitude=${s.lat}&longitude=${s.lon}&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m,temperature_2m&timezone=Asia/Jerusalem&forecast_days=7`),
+  getJ(`${MARINE}?${coordQ(pts)}&hourly=${mvars}&timezone=Asia/Jerusalem&forecast_days=7`),
+  s.sea==='kin'?Promise.resolve(null):getJ(`${MARINE}?${coordQ(pts)}&hourly=wave_height&models=${MODELS.map(m=>m[0]).join(',')}&timezone=Asia/Jerusalem&forecast_days=7`)
+ ]);
+ const pick=(list,key)=>{for(const j of arr(list)){const v=j?.hourly?.[key];if(v&&v.some(x=>x!=null))return v}return null};
+ const T=wx.hourly.time,n=T.length,H=[];
+ const g=k=>pick(mb,k)||[];
+ const hs0=g('wave_height'),dir=g('wave_direction'),per=g('wave_period'),sw=g('swell_wave_height'),swd=g('swell_wave_direction'),swp=g('swell_wave_period'),ww=g('wind_wave_height'),sst=g('sea_surface_temperature');
+ const ens=me?MODELS.map(m=>pick(me,'wave_height_'+m[0])||[]):[];
+ for(let i=0;i<n;i++){const ws=wx.hourly.wind_speed_10m[i],wd=wx.hourly.wind_direction_10m[i];let h={t:T[i],ws,wd,wg:wx.hourly.wind_gusts_10m[i],ta:wx.hourly.temperature_2m[i],sst:sst[i]??null};
+  if(s.sea==='med'){Object.assign(h,{hs:hs0[i]??null,dir:dir[i]??null,per:per[i]??null,sw:sw[i]??null,swd:swd[i]??null,swp:swp[i]??null,ww:ww[i]??null,ens:ens.map(e=>e[i]??null)})}
+  else{const P=polyOf(s),f=fetchWave(ws,wd,s.lat,s.lon,P);
+   if(s.sea==='kin'){Object.assign(h,{hs:f.hs,dir:wd,per:f.tp||null,ww:f.hs,F:f.F,ens:[]})}
+   else{const base=hs0[i]??0;Object.assign(h,{hs:Math.hypot(base,f.hs),dir:f.hs>base?wd:(dir[i]??wd),per:Math.max(f.tp||0,per[i]||0)||null,sw:base,swd:dir[i]??null,ww:f.hs,F:f.F,ens:ens.map(e=>e[i]==null?null:Math.hypot(e[i],f.hs))})}}
+  h.med=h.ens&&h.ens.length?median(h.ens.concat([h.hs])):h.hs;H.push(h)}
+ return {T,H};
+};
+const deepSite=s=>Math.max(0,...(String(s.depth).match(/\d+/g)||[0]).map(Number))>=20;
+const selectSite=async id=>{const s=SITES.find(x=>x.id===id);if(!s)return;if(s.lat==null){showTab('fc');$('#fc').hidden=true;$('#fcEmpty').hidden=false;$('#fcEmpty').innerHTML='<h2>'+esc(s.name)+'</h2><div class="warn">'+esc(s.note)+'</div><p class="muted">אפשר להוסיף נ"צ מתוקן בלשונית "הוספת אתרים".</p>';return}SEL=s;showTab('fc');$('#fcEmpty').hidden=false;$('#fcEmpty').innerHTML='<span class="spin" style="border-color:#0b3d5c44;border-top-color:#0b3d5c"></span> טוען תחזית ל'+esc(s.name)+'…';$('#fc').hidden=true;map.setView([s.lat,s.lon],Math.max(map.getZoom(),s.sea==='med'?11:12));
+ try{F=await loadSite(s)}catch(e){$('#fcEmpty').textContent='שגיאה בטעינת התחזית: '+e.message;return}
+ const nk=nowKey();const ni=Math.max(0,F.T.indexOf(nk));dSel=Math.floor(ni/24);hSel=ni%24;$('#fcEmpty').hidden=true;$('#fc').hidden=false;renderSite(ni)};
+const renderSite=ni=>{const s=SEL,H=F.H,now=H[ni];
+ $('#fName').textContent=s.name;
+ $('#fMeta').innerHTML=`${SEA_NAME[s.sea]} · ${esc(s.city)} · ${TYPE_NAME[s.type]||''}${s.depth?' · עומק '+esc(s.depth)+' מ׳':''}<br>נ"צ ${s.lat.toFixed(5)}, ${s.lon.toFixed(5)} ${s.acc==='m'?'<span style="color:#7a5cc4;font-weight:700">· נ"צ מכתב היד (קוד ה-QR בספר הוא קישור שעוד לא פוענח)</span>':s.user?'· אתר שהוספתי':'<span class="ok">· נ"צ מקוד ה-QR בספר</span>'} ${s.note?'· '+esc(s.note):''} <button class="chip" id="cpy" style="min-height:28px;padding:2px 10px">העתקת נ"צ</button>`;
+ $('#cpy').onclick=async()=>{try{await navigator.clipboard.writeText(s.lat.toFixed(6)+', '+s.lon.toFixed(6));$('#cpy').textContent='הועתק'}catch(e){$('#cpy').textContent=s.lat.toFixed(6)+', '+s.lon.toFixed(6)}};
+ $('#fNow').innerHTML=`<div class="kpi"><span>גל עכשיו</span><b>${fmtM(now.hs)}</b><span>${seaState(now.hs)} ${now.dir!=null?arrow(now.dir):''} ${now.per?now.per.toFixed(1)+' שנ׳':''}</span></div><div class="kpi"><span>רוח</span><b>${Math.round(now.ws)} <small style="font-size:13px">קמ"ש</small></b><span>${arrow(now.wd,'#ff6a3d')} ${dirName(now.wd)} · ${Math.round(kt(now.ws))} קשר · משבים ${Math.round(now.wg||0)}</span></div><div class="kpi"><span>מים / אוויר</span><b>${now.sst!=null?now.sst.toFixed(1)+'°':'—'}</b><span>אוויר ${now.ta!=null?Math.round(now.ta)+'°':'—'}</span></div>`;
+ const warnTxt=s.sea==='kin'?'<div class="warn">בכנרת אין מודל גלים מבצעי. גובה הגל מחושב מתחזית הרוח ומאורך המשטח הפתוח מול האתר (Fetch) בנוסחת צמיחת גלים JONSWAP.</div>':s.sea==='red'?'<div class="warn">במפרץ אילת מודלי הגלים גסים (תא אחד למפרץ). הגל מחושב כשילוב של המודל עם צמיחת גלים מהרוח המקומית לאורך המפרץ.</div>':'<div class="muted" style="margin:6px 0">הערכים הם גובה גל משמעותי מהמודל כ-1–3 ק"מ מהחוף. בקו החוף הגל לרוב נמוך מעט יותר.</div>';
+ const [rt,rc]=rating(now.hs,now.ws,now.wg,deepSite(s));
+ $('#fRate').innerHTML=`<span class="rate" style="background:${rc}">צלילה עכשיו: ${rt}</span>${warnTxt}`;
+ // week
+ const days=[...Array(7)].map((_,d)=>{const sl=H.slice(d*24,d*24+24);const mx=Math.max(...sl.map(h=>h.hs??0)),mw=Math.max(...sl.map(h=>h.ws??0));const pk=sl.reduce((a,h)=>(h.hs??0)>(a.hs??0)?h:a,sl[0]);const dt=new Date(sl[0].t+':00');return{d,mx,mw,pk,dt}});
+ const top=Math.max(1.5,...days.map(x=>x.mx));
+ $('#week').innerHTML=days.map(x=>`<div class="day${x.d===dSel?' on':''}" data-d="${x.d}" role="button" tabindex="0"><b>${x.d===0?'היום':DAYS[x.dt.getDay()]}</b>${x.dt.getDate()}/${x.dt.getMonth()+1}<div class="bar"><i style="height:${Math.max(4,x.mx/top*100)}%;background:${colorFor(x.mx)}"></i></div><b>${x.mx<1?Math.round(x.mx*100)+' ס"מ':x.mx.toFixed(1)+' מ׳'}</b>${arrow(x.pk.wd,'#ff6a3d',14)} ${Math.round(x.mw)}</div>`).join('');
+ renderDay();
+};
+$('#week').addEventListener('click',e=>{const d=e.target.closest('.day');if(d){dSel=+d.dataset.d;if(dSel>0&&hSel<6)hSel=9;$('#week').querySelectorAll('.day').forEach(x=>x.classList.toggle('on',+x.dataset.d===dSel));renderDay()}});
+$('#week').addEventListener('keydown',e=>{if(e.key==='Enter')e.target.click()});
+const renderDay=()=>{const H=F.H,sl=H.slice(dSel*24,dSel*24+24),dt=new Date(sl[0].t+':00');
+ $('#dayTitle').textContent='יום '+DAYS[dt.getDay()]+' '+dt.getDate()+'/'+(dt.getMonth()+1)+' – בחרו שעת צלילה';
+ $('#hours').innerHTML=sl.map((h,i)=>`<button data-h="${i}" class="${i===hSel?'on':''}" style="border-bottom:5px solid ${colorFor(h.hs)}">${String(i).padStart(2,'0')}:00<br><b>${h.hs==null?'—':h.hs<1?Math.round(h.hs*100):h.hs.toFixed(1)}</b><br>${arrow(h.wd,'#ff6a3d',12)}${Math.round(h.ws)}</button>`).join('');
+ const b=$('#hours').querySelector('.on');if(b)b.scrollIntoView({block:'nearest',inline:'center'});
+ drawChart(sl);renderDetail()};
+$('#hours').addEventListener('click',e=>{const b=e.target.closest('button[data-h]');if(b){hSel=+b.dataset.h;$('#hours').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));drawChart(F.H.slice(dSel*24,dSel*24+24));renderDetail()}});
+const drawChart=sl=>{const svg=$('#chart'),W=svg.clientWidth||380,Hh=170,pl=30,pr=30,pt=12,pb=22;const mh=Math.max(1,...sl.map(h=>h.hs??0),...sl.flatMap(h=>h.ens||[]).filter(x=>x!=null))*1.15,mw=Math.max(20,...sl.map(h=>h.wg??h.ws))*1.1;
+ const x=i=>W-pr-(i/23)*(W-pl-pr),yh=v=>pt+(1-v/mh)*(Hh-pt-pb),yw=v=>pt+(1-v/mw)*(Hh-pt-pb);
+ let o='';for(let k=0;k<=4;k++){const v=mh*k/4;o+=`<line x1="${pl}" x2="${W-pr}" y1="${yh(v)}" y2="${yh(v)}" stroke="#e3e8ec"/><text x="${W-pr+4}" y="${yh(v)+4}" font-size="10" fill="#0b3d5c" text-anchor="start">${v.toFixed(1)}</text><text x="${pl-4}" y="${yh(v)+4}" font-size="10" fill="#ff6a3d" text-anchor="end">${Math.round(mw*k/4)}</text>`}
+ const band=sl.map((h,i)=>{const e=(h.ens||[]).filter(v=>v!=null);return e.length?[i,Math.min(...e,h.hs),Math.max(...e,h.hs)]:null}).filter(Boolean);
+ if(band.length)o+=`<path d="M${band.map(b=>x(b[0])+','+yh(b[2])).join(' L')} L${band.slice().reverse().map(b=>x(b[0])+','+yh(b[1])).join(' L')}Z" fill="#0f5a8522"/>`;
+ sl.forEach((h,i)=>{o+=`<rect x="${x(i)-4}" y="${yh(h.hs??0)}" width="8" height="${Hh-pb-yh(h.hs??0)}" fill="${colorFor(h.hs)}" opacity=".9"/>`});
+ o+=`<polyline points="${sl.map((h,i)=>x(i)+','+yw(h.ws)).join(' ')}" fill="none" stroke="#ff6a3d" stroke-width="2"/><polyline points="${sl.map((h,i)=>x(i)+','+yw(h.wg??h.ws)).join(' ')}" fill="none" stroke="#ff6a3d" stroke-dasharray="3 3" stroke-width="1"/>`;
+ for(let i=0;i<24;i+=3)o+=`<text x="${x(i)}" y="${Hh-6}" font-size="10" text-anchor="middle" fill="#5b6b77">${i}</text>`;
+ o+=`<line x1="${x(hSel)}" x2="${x(hSel)}" y1="${pt}" y2="${Hh-pb}" stroke="#12212c" stroke-width="1.5"/>`;
+ o+=`<text x="${W-pr}" y="10" font-size="10" fill="#0b3d5c" text-anchor="end">גל (מ׳)</text><text x="${pl}" y="10" font-size="10" fill="#ff6a3d" text-anchor="start">רוח (קמ"ש)</text>`;
+ svg.setAttribute('viewBox',`0 0 ${W} ${Hh}`);svg.innerHTML=o};
+const renderDetail=()=>{const i=dSel*24+hSel,h=F.H[i],s=SEL;const [rt,rc]=rating(h.hs,h.ws,h.wg,deepSite(s));
+ const nx=F.H.slice(i,i+5);
+ const ensRow=h.ens&&h.ens.length?MODELS.map((m,k)=>`${m[1]}: <b>${fmtM(h.ens[k])}</b>`).join('<br>')+`<br>חציון כל המודלים: <b>${fmtM(h.med)}</b>`:'';
+ const spread=h.ens&&h.ens.filter(v=>v!=null).length>1?(Math.max(...h.ens.filter(v=>v!=null))-Math.min(...h.ens.filter(v=>v!=null))):null;
+ $('#detTitle').textContent='התחזית ל-'+h.t.slice(8,10)+'/'+h.t.slice(5,7)+' בשעה '+h.t.slice(11);
+ $('#det').innerHTML=`<tr><th>התאמה לצלילה</th><td><span class="rate" style="background:${rc}">${rt}</span></td></tr>
+<tr><th>גובה גל משמעותי</th><td><b>${fmtM(h.hs)}</b> · ${seaState(h.hs)} ${h.dir!=null?'· מכיוון '+dirName(h.dir)+' '+arrow(h.dir):''}</td></tr>
+<tr><th>מחזור גל</th><td>${h.per?h.per.toFixed(1)+' שניות':'—'}</td></tr>
+${s.sea!=='kin'?`<tr><th>גל ים (Swell)</th><td>${fmtM(h.sw)} ${h.swd!=null?'מכיוון '+dirName(h.swd):''} ${h.swp?'· '+h.swp.toFixed(1)+' שנ׳':''}</td></tr>`:''}
+<tr><th>גל רוח מקומי</th><td>${fmtM(h.ww)}${h.F?' · משטח פתוח '+(h.F/1000).toFixed(1)+' ק"מ':''}</td></tr>
+<tr><th>רוח</th><td>${Math.round(h.ws)} קמ"ש (${Math.round(kt(h.ws))} קשר) מכיוון ${dirName(h.wd)} ${arrow(h.wd,'#ff6a3d')} · משבים ${Math.round(h.wg||0)} קמ"ש</td></tr>
+<tr><th>טמפ׳ מים / אוויר</th><td>${h.sst!=null?h.sst.toFixed(1)+'°':'—'} / ${h.ta!=null?Math.round(h.ta)+'°':'—'}</td></tr>
+${ensRow?`<tr><th>השוואת מודלים</th><td>${ensRow}${spread!=null?`<br><span class="muted">פער בין המודלים: ${Math.round(spread*100)} ס"מ ${spread<0.25?'– הסכמה טובה':spread<0.5?'– הסכמה בינונית':'– אי-ודאות גבוהה'}</span>`:''}</td></tr>`:''}
+<tr><th>4 השעות הבאות</th><td>${nx.map(x=>`${x.t.slice(11,13)}: <b>${x.hs==null?'—':x.hs<1?Math.round(x.hs*100)+' ס"מ':x.hs.toFixed(1)+' מ׳'}</b> ${arrow(x.wd,'#ff6a3d',12)}${Math.round(x.ws)}`).join(' · ')}</td></tr>`;
+ // cams + links
+ const cams=CAMS.map(c=>({c,d:dist(s.lat,s.lon,c[2],c[3])})).sort((a,b)=>a.d-b.d).slice(0,3).filter(x=>x.d<60);
+ $('#cams').innerHTML=(cams.length?cams.map(x=>`<div class="cam"><a href="${x.c[1]}" target="_blank" rel="noopener">${esc(x.c[0])}</a><span class="muted">${x.d.toFixed(0)} ק"מ</span></div>`).join(''):'<div class="muted">אין מצלמה ציבורית קרובה שאיתרנו.</div>')+`<div class="cam"><a href="https://gosurf.co.il" target="_blank" rel="noopener">מצלמות GoSurf (אפליקציה)</a><span class="muted">כל החוף</span></div><div class="cam"><a href="https://www.windy.com/-Webcams/webcams?${s.lat.toFixed(3)},${s.lon.toFixed(3)},11" target="_blank" rel="noopener">מצלמות Windy באזור</a><span class="muted">מפה</span></div>`;
+ const L=[[`https://www.windy.com/?waves,${s.lat.toFixed(3)},${s.lon.toFixed(3)},11`,'Windy – גלים בנקודה']];
+ if(s.sea==='med')L.push(['https://isramar.ocean.org.il/isramar2009/wave_model/?model=swan','ISRAMAR – מודל SWAN לחופי ישראל'],['https://ims.gov.il/he/coasts','השירות המטאורולוגי – תחזית חופים'],['https://gosurf.co.il','GoSurf'],['https://seavisionpro.com/index.html','מצב הים – תחזית ראות תת-ימית'],['https://isramar.ocean.org.il/isramar2009/station/HaderaRDI.aspx','תחנת גלים חדרה – מדידה בזמן אמת'],['https://surf-forecast.com/weather_maps/Israel','Surf-Forecast – מפת גלים']);
+ if(s.sea==='red')L.push(['https://www.windfinder.com/forecast/eilat','Windfinder – אילת (תחנת רוח)'],['https://iui-eilat.huji.ac.il/en/available-data','המכון הבין-אוניברסיטאי – נתוני מטאו מהמזח'],['https://ims.gov.il/he/coasts','השירות המטאורולוגי – תחזית חופים']);
+ if(s.sea==='kin')L.push(['https://www.windfinder.com/report/kinneret','Windfinder – כנרת'],['https://ims.gov.il/he/coasts','השירות המטאורולוגי – תחזית חופים']);
+ L.push([`https://open-meteo.com/en/docs/marine-weather-api#latitude=${s.lat}&longitude=${s.lon}`,'הנתונים הגולמיים (Open-Meteo)']);
+ $('#links').innerHTML=L.map(l=>`<a href="${l[0]}" target="_blank" rel="noopener">${l[1]}</a>`).join('<br>');
+};
+
+// ---------- grid animation ----------
+let G=null,timer=null;
+const clearGrid=()=>{if(G){G.layer.remove();G=null}clearInterval(timer);timer=null;$('#anim').classList.remove('on');$('#play').textContent='▶'};
+$('#animX').onclick=clearGrid;
+const gridSpec=s=>{if(!s)return{bb:[31.2,34.05,33.15,35.15],st:0.1,mode:'med'};
+ if(s.sea==='kin')return{bb:[32.70,35.51,32.89,35.66],st:0.012,mode:'kin'};
+ if(s.sea==='red')return{bb:[29.42,34.86,29.56,35.0],st:0.012,mode:'red'};
+ return{bb:[s.lat-0.2,s.lon-0.32,s.lat+0.2,s.lon+0.06],st:0.04,mode:'med'}};
+const runGrid=async(s,startT)=>{clearGrid();const sp=gridSpec(s),[a,b,c,d]=sp.bb,pts=[];
+ for(let la=a;la<=c+1e-9;la+=sp.st)for(let lo=b;lo<=d+1e-9;lo+=sp.st){const p=[+la.toFixed(4),+lo.toFixed(4)];if(sp.mode==='kin'&&!inPoly(p[0],p[1],KIN))continue;if(sp.mode==='red'&&!inPoly(p[0],p[1],RED))continue;pts.push(p)}
+ const btn=s?$('#animBtn'):$('#natBtn');const old=btn.textContent;btn.disabled=true;btn.innerHTML='<span class="spin"></span> טוען '+pts.length+' נקודות…';
+ const end=new Date(new Date(startT+':00').getTime()+4*3600e3);const pad=n=>String(n).padStart(2,'0');const endT=end.getFullYear()+'-'+pad(end.getMonth()+1)+'-'+pad(end.getDate())+'T'+pad(end.getHours())+':00';
+ const rng=`&start_hour=${startT}&end_hour=${endT}&timezone=Asia/Jerusalem`;
+ try{
+  const ch=[];for(let i=0;i<pts.length;i+=100)ch.push(pts.slice(i,i+100));
+  const wx=[],mr=[];
+  for(const c2 of ch){const [w,m]=await Promise.all([getJ(`${WX}?${coordQ(c2)}&hourly=wind_speed_10m,wind_direction_10m${rng}`),sp.mode==='med'?getJ(`${MARINE}?${coordQ(c2)}&hourly=wave_height,wave_direction${rng}`):Promise.resolve(null)]);wx.push(...arr(w));if(m)mr.push(...arr(m))}
+  let redBase=null;if(sp.mode==='red'){const j=await getJ(`${MARINE}?${coordQ([RED_PT])}&hourly=wave_height${rng}`);redBase=arr(j)[0].hourly.wave_height}
+  const T=wx[0].hourly.time;const cells=[];
+  pts.forEach((p,k)=>{const ws=wx[k].hourly.wind_speed_10m,wd=wx[k].hourly.wind_direction_10m;let hs;
+   if(sp.mode==='med'){hs=mr[k].hourly.wave_height;if(!hs||hs.every(v=>v==null))return}
+   else{const P=sp.mode==='kin'?KIN:RED;hs=ws.map((v,t)=>{const f=fetchWave(v,wd[t],p[0],p[1],P).hs;return sp.mode==='red'?Math.hypot(redBase?.[t]??0,f):f})}
+   cells.push({p,hs,ws,wd})});
+  const layer=L.layerGroup().addTo(map);const h2=sp.st/2;
+  cells.forEach((c3,k)=>{c3.r=L.rectangle([[c3.p[0]-h2,c3.p[1]-h2],[c3.p[0]+h2,c3.p[1]+h2]],{pane:'grid',stroke:false,fillOpacity:.72,interactive:false}).addTo(layer);
+   const ev=sp.mode==='med'?((Math.round((c3.p[0]-a)/sp.st)+Math.round((c3.p[1]-b)/sp.st))%2===0):((Math.round((c3.p[0]-a)/sp.st)%2===0)&&(Math.round((c3.p[1]-b)/sp.st)%2===0));
+   if(ev){c3.m=L.marker(c3.p,{interactive:false,icon:L.divIcon({className:'wa',iconSize:[18,18],html:'<svg width="18" height="18" viewBox="0 0 20 20"><path d="M10 1 L15 12 L10 9.5 L5 12 Z M9 9 h2 v10 h-2z" fill="#12212c"/></svg>'})}).addTo(layer)}});
+  G={layer,cells,T,s};
+  map.fitBounds([[a,b],[c,d]]);
+  $('#anim').classList.add('on');$('#slider').value=0;frame(0);
+ }catch(e){alertBox('שגיאה בטעינת מפת הגלים: '+e.message)}
+ btn.disabled=false;btn.textContent=old};
+const lerpAng=(x,y,f)=>{const d=((y-x+540)%360)-180;return (x+d*f+360)%360};
+const frame=q=>{if(!G)return;const i=Math.min(Math.floor(q/4),G.T.length-1),j=Math.min(i+1,G.T.length-1),f=(q%4)/4;
+ for(const c of G.cells){const a=c.hs[i],b=c.hs[j];const v=a==null?b:b==null?a:a+(b-a)*f;c.r.setStyle({fillColor:colorFor(v)});if(c.m){const wd=lerpAng(c.wd[i],c.wd[j],f),ws=c.ws[i]+(c.ws[j]-c.ws[i])*f;const el=c.m.getElement();if(el){const sv=el.firstChild;sv.style.transform=`rotate(${(wd+180)%360}deg) scale(${0.55+Math.min(ws,50)/60})`}}}
+ const base=new Date(G.T[0]+':00').getTime()+q*15*60e3,dt=new Date(base);
+ let siteTxt='';if(G.s&&F){const k=F.T.indexOf(G.T[0]);if(k>=0){const A=F.H[k+i],B=F.H[k+j];if(A&&B&&A.hs!=null&&B.hs!=null){siteTxt=' · באתר '+fmtM(A.hs+(B.hs-A.hs)*f)}}}
+ $('#animT').textContent=dt.toLocaleDateString('he-IL',{weekday:'short'})+' '+dt.toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'})+siteTxt};
+$('#slider').addEventListener('input',e=>frame(+e.target.value));
+$('#play').onclick=()=>{if(timer){clearInterval(timer);timer=null;$('#play').textContent='▶';return}$('#play').textContent='❚❚';timer=setInterval(()=>{let v=(+$('#slider').value+1)%17;$('#slider').value=v;frame(v)},650)};
+$('#animBtn').onclick=()=>{if(!SEL||!F)return;runGrid(SEL,F.H[dSel*24+hSel].t)};
+$('#natBtn').onclick=()=>{const t=F?F.H[dSel*24+hSel].t:nowKey();runGrid(null,t)};
+const alertBox=m=>{$('#upd').textContent=m};
+
+// ---------- import ----------
+const parseCoord=x=>{x=String(x).trim().replace(/[NSEW״"]/gi,'').trim();if(/[°'’]/.test(x)){const n=x.split(/[°'’\s]+/).filter(Boolean).map(Number);return n[0]+(n[1]||0)/60+(n[2]||0)/3600}
+ const p=x.split('.');if(p.length===1||p.length===2)return parseFloat(x);
+ if(p.length===3)return p[2].length>=3?+p[0]+parseFloat(p[1]+'.'+p[2])/60:+p[0]+(+p[1])/60+(+p[2])/3600;
+ return +p[0]+(+p[1])/60+parseFloat(p[2]+'.'+p[3])/3600};
+$('#impBtn').onclick=()=>{const lines=$('#impTxt').value.split('\n').map(l=>l.trim()).filter(Boolean);let ok=0,bad=[];
+ for(const l of lines){const c=l.split(/[,\t;]/).map(x=>x.trim());const la=parseCoord(c[1]),lo=parseCoord(c[2]);const sea=['med','red','kin'].includes(c[4])?c[4]:'med';
+  if(!c[0]||!(la>28&&la<34&&lo>33.5&&lo<36)){bad.push(l);continue}const dv=Math.max(0,...((c[3]||'').match(/\d+/g)||[10]).map(Number));USER.push([c[0],sea,dv<=6?'shore':dv>40?'tech':'rec',+la.toFixed(6),+lo.toFixed(6),c[3]||'','e',c[5]||'','אתר שהוספתי']);ok++}
+ try{localStorage.setItem('diveSitesUser',JSON.stringify(USER))}catch(e){}
+ buildSites();fillReg();$('#impMsg').textContent=`נוספו ${ok} אתרים.`+(bad.length?` לא זוהו: ${bad.length} שורות (בדקו קואורדינטות).`:'');loadCurrent()};
+$('#expBtn').onclick=async()=>{const t=USER.map(u=>[u[0],u[3],u[4],u[5],u[1]].join(', ')).join('\n');try{await navigator.clipboard.writeText(t);$('#impMsg').textContent='הועתק.'}catch(e){$('#impTxt').value=t}};
+$('#clrBtn').onclick=()=>{USER=[];try{localStorage.removeItem('diveSitesUser')}catch(e){}buildSites();fillReg();$('#impMsg').textContent='נמחקו.';loadCurrent()};
+
+// ---------- survey tab ----------
+const SRC=[
+['Open-Meteo Marine','ECMWF WAM 0.25°, Météo-France MFWAM 0.08°, NOAA GFS-Wave 0.16°, DWD EWAM. שעתי, 7 ימים, גובה/כיוון/מחזור גל, Swell, טמפ׳ מים.','API פתוח וחינמי (לא מסחרי)','<span class="ok">מקור הנתונים באפליקציה</span>','https://open-meteo.com/en/docs/marine-weather-api'],
+['Open-Meteo Forecast','רוח 10 מ׳, משבים וטמפ׳ אוויר מתמהיל המודלים הטוב ביותר (ECMWF IFS 9 ק"מ, ICON ועוד).','API פתוח','<span class="ok">באפליקציה</span>','https://open-meteo.com/en/docs'],
+['ISRAMAR – SWAN (חיא"ל)','מודל חופי מקונן: הים התיכון, אגן הלבנט, חופי ישראל (1.5 ק"מ) ומפרץ חיפה. מפות צבע כל 3 שעות, 5 ימים.','תמונות בלבד, אין API פתוח. הנתונים אסורים לשימוש בלי אישור בכתב','קישור מכל אתר','https://isramar.ocean.org.il/isramar2009/wave_model/?model=swan'],
+['ISRAMAR – תחנת חדרה ו-ANN','מדידת גלים, זרמים ומפלס בזמן אמת בחדרה; רשת נוירונים לתחזית 24 שעות.','צפייה באתר','קישור (אימות מול מדידה)','https://isramar.ocean.org.il/isramar2009/station/HaderaRDI.aspx'],
+['השירות המטאורולוגי','תחזית חופים: מצב ים, גובה גל, רוח וטמפ׳ מים ל-24 שעות; התראות ים גבוה.','API רשמי לתחנות (דורש מפתח). תחזית חופים באתר ו-RSS','קישור','https://ims.gov.il/he/coasts'],
+['GoSurf','כ-50 חופים, 7 ימים לפי שעה, מודל גלים ייעודי לים התיכון, מצלמות 24/7.','אפליקציה, מנוי PRO','השוואת דיוק + מצלמות','https://gosurf.co.il'],
+['beachcam.co.il','מצלמות חי בחופי ת"א, הרצליה וחיפה.','צפייה','מצלמות באפליקציה','https://beachcam.co.il'],
+['מצב הים (SeaVisionPro)','תחזית ראות תת-ימית ל-5 אזורים בים התיכון (אכזיב–אשקלון), עדכון יומי.','API ווידג׳ט בתשלום','קישור משלים (ראות)','https://seavisionpro.com/index.html'],
+['Windy','מפות מונפשות: ECMWF WAM, GFS-Wave, רוח, מצלמות.','צפייה; API בתשלום','קישור לנקודה','https://www.windy.com'],
+['Surfline','מודל קרוב-חוף ומצלמות HD (ת"א–חיפה).','מנוי','לא משולב','https://www.surfline.com'],
+['Surf-Forecast / Windguru / Windfinder','תחזיות גלישה ורוח, תחנות רוח (אילת, עקבה). בכנרת אין תחנה חיה.','צפייה','קישורים','https://surf-forecast.com/weather_maps/Israel'],
+['המכון הבין-אוניברסיטאי אילת','תחנת מטאו על המזח (רוח, טמפ׳, מפלס) מ-2006.','הורדת נתונים','קישור (אילת)','https://iui-eilat.huji.ac.il/en/available-data']
+];
+const VAL=[['ו׳ 11/12 (עכשיו)','30–40 ס"מ','0.52 מ׳ (16:30)','—','—'],['ו׳ (מקס׳ יומי)','—','0.78','0.84','0.82'],['ש׳ 12/12','120','0.98','1.12','1.00'],['א׳ 13/12','70','1.08','1.34','0.92'],['ב׳ 14/12','190','1.74','2.16','1.94'],['ג׳ 15/12','120','1.46','1.78','1.62'],['ד׳ 16/12','80','0.66','0.76','1.46'],['ה׳ 17/12','150','1.98','2.42','1.64']];
+$('#p-src').innerHTML=`<h2>הסקר: מאיפה מגיעים הנתונים</h2>
+<p>האפליקציה משלבת שלושה מודלי גלים בינלאומיים (ECMWF, Météo-France, NOAA) ומציגה את התחזית יחד עם הפער ביניהם. כשהמודלים מסכימים, התחזית אמינה יותר. בכנרת ובמפרץ אילת המודלים הגלובליים לא רואים את הגל המקומי, ולכן הוא מחושב מתחזית הרוח ומאורך המשטח הפתוח לרוח.</p>
+<div class="scroll"><table class="src"><tr><th>מקור</th><th>מה יש בו</th><th>גישה</th><th>באפליקציה</th></tr>${SRC.map(r=>`<tr><td><a href="${r[4]}" target="_blank" rel="noopener">${r[0]}</a></td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td></tr>`).join('')}</table></div>
+<h3>בדיקת דיוק: אשדוד מי עמי, 11/12/2026</h3>
+<p class="muted">GoSurf (צילום המסך ששלחת) מול המודלים, גובה גל בס"מ / מטרים. המודלים נמדדו כ-1 ק"מ מהחוף.</p>
+<div class="scroll"><table><tr><th>יום</th><th>GoSurf</th><th>MFWAM</th><th>ECMWF</th><th>GFS</th></tr>${VAL.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</table></div>
+<p>טמפ׳ המים זהה בשני המקורות (20.8°). המגמה השבועית תואמת: שיא ביום ב׳, ירידה ביום ד׳ ועלייה ביום ה׳. המודלים בים הפתוח גבוהים מ-GoSurf בכ-20–40% קרוב לחוף, כצפוי מגל שנחלש בכניסה למים רדודים. ביום ד׳ GFS חורג מהשאר, ולכן חציון המודלים עדיף על מודל בודד.</p>
+<h3>אפליקציות קיימות – השוואה</h3>
+<p>GoSurf הכי קרובה לצורך (מודל ייעודי לחופי ישראל ומצלמות), אבל היא בנויה לגולשים: אין בה אתרי צלילה, ספינות טרופות, כנרת או אילת. Windy ו-Surfline גלובליות ולא מכירות אתרי צלילה. "מצב הים" עונה על שאלת הראות, לא על הגלים. ISRAMAR הוא המודל החופי המפורט ביותר, אבל אין לו API פתוח. המודל הטוב ביותר לאפליקציה הוא שילוב: חציון של שלושה מודלים, תיקון מקומי לכנרת ולאילת, וקישור ל-ISRAMAR, GoSurf והמצלמות לאימות לפני יציאה.</p>
+<h3>סולם ההתאמה לצלילה</h3>
+<p class="muted">טוב: גל עד 50 ס"מ ורוח עד 18 קמ"ש · סביר: עד 90 ס"מ · קשה: עד 1.3 מ׳ · לא מומלץ: מעל 1.3 מ׳ או משבים מעל 45 קמ"ש. באתרי ספינות בעומק 20 מ׳ ומעלה (יציאה בסירה) הספים גבוהים ב-20 ס"מ. זו הערכה בלבד. ההחלטה בשטח היא של הצולל ומנהל הצלילה, לפי חוק הצלילה.</p>
+<h3>אתרי הצלילה</h3>
+<p class="muted">68 האתרים לקוחים מהמהדורה הסופית של "ספינות טרופות בחופי הים התיכון" (palbio april 2026 rev14). נקודות הציון נקראו מקודי ה-QR בכל עמוד ספינה: 53 אתרים. ב-13 אתרים קוד ה-QR הוא קישור מקוצר של Google Maps שעוד לא פוענח; עבורם הוצגו נ"צ מכתב היד (סבב 3) בסימון סגול. ל-MV Athelmonarch אין נ"צ בספר, ולבית הקברות לספינות של יפו יש רק קישורים. אתרים באילת ובכנרת אפשר להוסיף בלשונית "הוספת אתרים".</p>`;
+
+loadCurrent();
+}
+</script>
+<script>if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js').catch(()=>{})}</script>
+</body>
+</html>
