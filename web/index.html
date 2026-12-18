@@ -241,7 +241,7 @@ const nowKey=()=>{const p=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Jerusa
 // ---------- map ----------
 const map=L.map('map',{zoomControl:true}).setView([31.9,34.9],8);
 const base={
- 'מפה':L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{maxZoom:18,attribution:'© OpenStreetMap © CARTO'}),
+ 'מפה':L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:18,attribution:'Esri, HERE, Garmin, © OpenStreetMap'}),
  'ים ועומקים':L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Base/MapServer/tile/{z}/{y}/{x}',{maxZoom:13,attribution:'Esri, GEBCO, NOAA'}),
  'לוויין':L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:18,attribution:'Esri'})
 };
