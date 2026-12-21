@@ -10,7 +10,7 @@ OUT = 'web/buoy.json'
 KEEP_H = 96
 
 def parse_time(s):
-    s = str(s).strip().replace('T', ' ').replace('Z', '')
+    s = re.sub(r'\s*(UTC|GMT|Z)\s*$', '', str(s).strip()).replace('T', ' ')
     for f in ('%Y-%m-%d %H:%M:%S', '%Y-%m-%d %H:%M', '%d/%m/%Y %H:%M', '%d/%m/%Y %H:%M:%S', '%Y/%m/%d %H:%M'):
         try:
             return datetime.strptime(s, f).replace(tzinfo=timezone.utc)
