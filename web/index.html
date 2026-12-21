@@ -119,6 +119,7 @@ th{color:var(--mut);font-weight:500;font-size:13px}
         <button class="btn alt" id="natBtn">מפת גלים ארצית לשעה שנבחרה</button>
       </div>
       <p class="muted" style="margin:8px 0 0">כל האתרים מתוך הספר (מהדורה סופית). צבע הנקודה = גובה הגל עכשיו (סולם ISRAMAR). מסגרת סגולה מקווקוות = נ"צ מכתב היד, כי קוד ה-QR בספר הוא קישור שעוד לא פוענח.</p>
+      <div class="warn" id="buoyBox" hidden></div>
       <ul class="list" id="list"></ul>
     </section>
 
@@ -204,6 +205,12 @@ const DAYS=['א׳','ב׳','ג׳','ד׳','ה׳','ו׳','ש׳'];
 const MARINE='https://marine-api.open-meteo.com/v1/marine';
 const WX='https://api.open-meteo.com/v1/forecast';
 const MODELS=[['ecmwf_wam025','ECMWF WAM'],['meteofrance_wave','Météo-France MFWAM'],['ncep_gfswave016','NOAA GFS-Wave']];
+// ---------- buoy correction (ISRAMAR buoys, history kept hourly by a GitHub job) ----------
+const BUOY_URL='https://flaviu70-source.github.io/matzav-hayam/buoy.json';
+const BUOYS={hadera:{name:'מצוף חדרה',lat:32.468,lon:34.845},shikmona:{name:'מצוף שיקמונה',lat:32.835,lon:34.94}};
+const KEYS=['best'].concat(MODELS.map(m=>m[0]));
+let BUOY={},buoyAt=0;
+
 
 let USER=[];try{USER=JSON.parse(localStorage.getItem('diveSitesUser')||'[]')}catch(e){}
 let SITES=[];
@@ -234,6 +241,24 @@ const fetchWave=(kmh,from,lat,lon,P)=>{const U=kmh/3.6,g=9.81;if(!U||U<0.5)retur
 const RED_PT=[29.45,34.90];
 const marinePoints=s=>s.sea==='red'?[RED_PT]:[[s.lat,s.lon],[s.lat,s.lon-0.04],[s.lat,s.lon-0.1]];
 const getJ=async u=>{const r=await fetch(u);if(!r.ok)throw new Error(r.status+' '+(await r.text()).slice(0,120));return r.json()};
+const loadBuoys=async()=>{if(Date.now()-buoyAt<10*60e3)return;buoyAt=Date.now();BUOY={};
+ let j;try{j=await getJ(BUOY_URL+'?t='+Math.floor(Date.now()/600e3))}catch(e){return}
+ for(const [id,b] of Object.entries(BUOYS)){const st=j&&j.stations&&j.stations[id];if(!st||!st.obs||!st.obs.length)continue;
+  const obs=st.obs.map(o=>({t:Date.parse(o[0]),hs:o[1],hmax:o[2],tp:o[3]})).filter(o=>o.hs!=null&&!isNaN(o.t)).sort((x,y)=>x.t-y.t);if(!obs.length)continue;
+  const last=obs[obs.length-1];const B=Object.assign({},b,{obs,last,fresh:Date.now()-last.t<6*3600e3,ratio:{},mod:{}});BUOY[id]=B;if(!B.fresh)continue;
+  try{const q=`latitude=${b.lat}&longitude=${b.lon}&hourly=wave_height&past_days=2&forecast_days=1&timezone=GMT`;
+   const [m1,m2]=await Promise.all([getJ(`${MARINE}?${q}`),getJ(`${MARINE}?${q}&models=${MODELS.map(m=>m[0]).join(',')}`)]);
+   const idx={};m1.hourly.time.forEach((x,i)=>idx[x]=i);const recent=obs.filter(o=>o.t>=last.t-6*3600e3);
+   for(const k of KEYS){const ser=k==='best'?m1.hourly.wave_height:m2.hourly['wave_height_'+k];if(!ser)continue;let so=0,sm=0,n=0;
+    for(const o of recent){const mv=ser[idx[new Date(o.t).toISOString().slice(0,13)+':00']];if(mv==null)continue;so+=o.hs;sm+=mv;n++}
+    if(n&&sm>0.02*n){B.ratio[k]=Math.min(1.8,Math.max(0.35,so/sm));B.mod[k]=sm/n;B.n=n;B.obsMean=so/n}}
+  }catch(e){}}};
+// factor for a point/time: strongest buoy wins; fades with distance (70 km) and with time after the last measurement (24 h)
+const corrF=(lat,lon,t,k)=>{let best=null,bw=0;for(const B of Object.values(BUOY)){if(!B.fresh)continue;const r=B.ratio[k]!=null?B.ratio[k]:B.ratio.best;if(r==null)continue;const s=Math.exp(-dist(lat,lon,B.lat,B.lon)/70);if(s>bw){bw=s;best=[B,r]}}
+ if(!best)return 1;const lead=Math.max(0,(t-best[0].last.t)/3600e3);return 1+(best[1]-1)*bw*Math.exp(-lead/24)};
+const corrBuoy=(lat,lon)=>{let best=null,bw=0;for(const B of Object.values(BUOY)){if(!B.fresh||B.ratio.best==null)continue;const s=Math.exp(-dist(lat,lon,B.lat,B.lon)/70);if(s>bw){bw=s;best=B}}return best};
+const applyCorr=(h,s,t)=>{const f=corrF(s.lat,s.lon,t,'best');h.cf=f;h.hsRaw=h.hs;if(f===1)return;['hs','sw','ww'].forEach(k=>{if(h[k]!=null)h[k]*=f});if(h.ens){h.ensRaw=h.ens.slice();h.ens=h.ens.map((v,i)=>v==null?null:v*corrF(s.lat,s.lon,t,MODELS[i][0]))}};
+const tMs=(x,off)=>Date.parse(x+':00Z')-(off||0)*1000;
 const coordQ=pts=>'latitude='+pts.map(p=>p[0].toFixed(4)).join(',')+'&longitude='+pts.map(p=>p[1].toFixed(4)).join(',');
 const arr=x=>Array.isArray(x)?x:[x];
 const nowKey=()=>{const p=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Jerusalem',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',hourCycle:'h23'}).formatToParts(new Date());const g=t=>p.find(x=>x.type===t).value;return g('year')+'-'+g('month')+'-'+g('day')+'T'+g('hour')+':00'};
@@ -247,6 +272,16 @@ const base={
 };
 base['מפה'].addTo(map);map.createPane('grid').style.zIndex=350;L.control.layers(base,null,{position:'topleft'}).addTo(map);
 const leg=L.control({position:'bottomleft'});leg.onAdd=()=>{const d=L.DomUtil.create('div');d.id='legend';d.innerHTML='<div style="direction:rtl;font-weight:700">גובה גל משמעותי (מ׳)</div><div class="scale" style="background:linear-gradient(90deg,'+STOPS.map(s=>s[1]+' '+(s[0]/7*100)+'%').join(',')+')"></div><div class="lab"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span></div>';return d};leg.addTo(map);
+const buoyLayer=L.layerGroup().addTo(map);
+const fmtT=t=>new Date(t).toLocaleString('he-IL',{weekday:'short',hour:'2-digit',minute:'2-digit'});
+const drawBuoys=()=>{buoyLayer.clearLayers();for(const B of Object.values(BUOY)){const c=B.fresh?colorFor(B.last.hs):'#bbbbbb';const v=B.fresh?(B.last.hs<1?Math.round(B.last.hs*100)+'cm':B.last.hs.toFixed(1)+'m'):'תקוע';
+ const m=L.marker([B.lat,B.lon],{zIndexOffset:1000,icon:L.divIcon({className:'',iconSize:[48,22],iconAnchor:[24,11],html:`<div style="background:${c};border:2px solid #12212c;border-radius:4px;font:700 11px Heebo,Arial;text-align:center;line-height:18px;color:#12212c">${v}</div>`})}).addTo(buoyLayer);
+ m.bindTooltip(B.name+' (מדידה)',{direction:'top'});
+ m.bindPopup(`<b>${B.name}</b> – מדידות אחרונות<br>`+B.obs.slice(-8).reverse().map(o=>`${fmtT(o.t)}: <b>${fmtM(o.hs)}</b> · מקס׳ ${fmtM(o.hmax)}${o.tp?' · '+o.tp.toFixed(1)+' שנ׳':''}`).join('<br>')+(B.fresh?'':'<br><b>אין מדידה ב-6 השעות האחרונות – לא משמש לתיקון</b>')+'<br><span style="color:#5b6b77">מקור: ISRAMAR (חיא"ל)</span>')}};
+const buoyBox=()=>{const box=$('#buoyBox');const Ls=Object.values(BUOY);box.hidden=false;
+ if(!Ls.length){box.textContent='לא נטענו נתוני מצופים – התחזית מוצגת ללא תיקון.';return}
+ box.innerHTML='<b>בדיקה מול מצופים:</b><br>'+Ls.map(B=>!B.fresh?`${B.name}: אין מדידה עדכנית (אחרונה ${new Date(B.last.t).toLocaleDateString('he-IL')}) – לא בשימוש.`:
+  `${B.name}, ${fmtT(B.last.t)}: נמדד <b>${fmtM(B.last.hs)}</b>`+(B.ratio.best!=null?` · 6 שעות אחרונות: נמדד ${fmtM(B.obsMean)}, המודל חזה ${fmtM(B.mod.best)} → מקדם תיקון <b>×${B.ratio.best.toFixed(2)}</b>`:' · לא ניתן לחשב תיקון')).join('<br>')};
 const markers={};
 const CUR={};// id -> {hs,ws,wd}
 const drawMarkers=()=>{for(const k in markers)markers[k].remove();for(const s of SITES){if(s.lat==null)continue;const c=CUR[s.id];const m=L.circleMarker([s.lat,s.lon],{radius:s.type==='shore'?6:8,color:s.acc==='m'?'#7a5cc4':'#0b3d5c',weight:2,dashArray:s.acc==='m'?'4 3':null,fillColor:colorFor(c?.hs),fillOpacity:.95}).addTo(map);m.bindTooltip(`<b>${esc(s.name)}</b>${s.acc==='m'?' (נ"צ מכתב היד)':''}<br>${c?'גל '+fmtM(c.hs)+' · רוח '+Math.round(c.ws)+' קמ"ש':''}`,{direction:'top'});m.on('click',()=>selectSite(s.id));markers[s.id]=m}};
@@ -266,6 +301,7 @@ tabs.addEventListener('click',e=>{const b=e.target.closest('button');if(b)showTa
 
 // ---------- current conditions for all sites ----------
 const loadCurrent=async()=>{
+ await loadBuoys();buoyBox();drawBuoys();
  try{
   const ids=SITES.map(s=>s.id);
   const GS=SITES.filter(s=>s.lat!=null);const wxPts=GS.map(s=>[s.lat,s.lon]);
@@ -276,7 +312,7 @@ const loadCurrent=async()=>{
   const mx=[];for(const c of chunks(mPts,80)){const j=await getJ(`${MARINE}?${coordQ(c)}&current=wave_height&timezone=Asia/Jerusalem`);mx.push(...arr(j))}
   const redHs=mx[mx.length-1]?.current?.wave_height??0;
   GS.forEach((s,i)=>{const w=wx[i]?.current||{};const ws=w.wind_speed_10m??0,wd=w.wind_direction_10m??0;let hs=null;
-   if(s.sea==='med'){hs=mx[medS.indexOf(s)]?.current?.wave_height??null}
+   if(s.sea==='med'){hs=mx[medS.indexOf(s)]?.current?.wave_height??null;if(hs!=null)hs*=corrF(s.lat,s.lon,Date.now(),'best')}
    else if(s.sea==='kin'){hs=fetchWave(ws,wd,s.lat,s.lon,KIN).hs}
    else{const f=fetchWave(ws,wd,s.lat,s.lon,RED).hs;hs=Math.hypot(redHs,f)}
    CUR[s.id]={hs,ws,wd,g:w.wind_gusts_10m}});
@@ -288,6 +324,7 @@ const loadCurrent=async()=>{
 // ---------- site forecast ----------
 let SEL=null,F=null,dSel=0,hSel=0;
 const loadSite=async s=>{
+ await loadBuoys();
  const pts=marinePoints(s);
  const mvars='wave_height,wave_direction,wave_period,swell_wave_height,swell_wave_direction,swell_wave_period,wind_wave_height,sea_surface_temperature';
  const [wx,mb,me]=await Promise.all([
@@ -305,9 +342,12 @@ const loadSite=async s=>{
   else{const P=polyOf(s),f=fetchWave(ws,wd,s.lat,s.lon,P);
    if(s.sea==='kin'){Object.assign(h,{hs:f.hs,dir:wd,per:f.tp||null,ww:f.hs,F:f.F,ens:[]})}
    else{const base=hs0[i]??0;Object.assign(h,{hs:Math.hypot(base,f.hs),dir:f.hs>base?wd:(dir[i]??wd),per:Math.max(f.tp||0,per[i]||0)||null,sw:base,swd:dir[i]??null,ww:f.hs,F:f.F,ens:ens.map(e=>e[i]==null?null:Math.hypot(e[i],f.hs))})}}
+  if(s.sea==='med')applyCorr(h,s,tMs(T[i],wx.utc_offset_seconds));
   h.med=h.ens&&h.ens.length?median(h.ens.concat([h.hs])):h.hs;H.push(h)}
  return {T,H};
 };
+const corrNote=(s,h)=>{const B=corrBuoy(s.lat,s.lon);if(!B)return '<div class="muted">אין מדידת מצוף עדכנית – מוצגת תחזית המודלים ללא תיקון.</div>';
+ return `<div class="warn" style="background:#eef7ee;border-color:#b9dcb9">מתוקן לפי <b>${B.name}</b> (${dist(s.lat,s.lon,B.lat,B.lon).toFixed(0)} ק"מ): נמדד ${fmtM(B.last.hs)} ב-${fmtT(B.last.t)}. מקדם עכשיו ×${(h.cf||1).toFixed(2)} – לפני תיקון ${fmtM(h.hsRaw)}. התיקון נחלש בהדרגה ככל שמתרחקים בזמן מהמדידה.</div>`};
 const deepSite=s=>Math.max(0,...(String(s.depth).match(/\d+/g)||[0]).map(Number))>=20;
 const selectSite=async id=>{const s=SITES.find(x=>x.id===id);if(!s)return;if(s.lat==null){showTab('fc');$('#fc').hidden=true;$('#fcEmpty').hidden=false;$('#fcEmpty').innerHTML='<h2>'+esc(s.name)+'</h2><div class="warn">'+esc(s.note)+'</div><p class="muted">אפשר להוסיף נ"צ מתוקן בלשונית "הוספת אתרים".</p>';return}SEL=s;showTab('fc');$('#fcEmpty').hidden=false;$('#fcEmpty').innerHTML='<span class="spin" style="border-color:#0b3d5c44;border-top-color:#0b3d5c"></span> טוען תחזית ל'+esc(s.name)+'…';$('#fc').hidden=true;map.setView([s.lat,s.lon],Math.max(map.getZoom(),s.sea==='med'?11:12));
  try{F=await loadSite(s)}catch(e){$('#fcEmpty').textContent='שגיאה בטעינת התחזית: '+e.message;return}
@@ -317,7 +357,7 @@ const renderSite=ni=>{const s=SEL,H=F.H,now=H[ni];
  $('#fMeta').innerHTML=`${SEA_NAME[s.sea]} · ${esc(s.city)} · ${TYPE_NAME[s.type]||''}${s.depth?' · עומק '+esc(s.depth)+' מ׳':''}<br>נ"צ ${s.lat.toFixed(5)}, ${s.lon.toFixed(5)} ${s.acc==='m'?'<span style="color:#7a5cc4;font-weight:700">· נ"צ מכתב היד (קוד ה-QR בספר הוא קישור שעוד לא פוענח)</span>':s.user?'· אתר שהוספתי':'<span class="ok">· נ"צ מקוד ה-QR בספר</span>'} ${s.note?'· '+esc(s.note):''} <button class="chip" id="cpy" style="min-height:28px;padding:2px 10px">העתקת נ"צ</button>`;
  $('#cpy').onclick=async()=>{try{await navigator.clipboard.writeText(s.lat.toFixed(6)+', '+s.lon.toFixed(6));$('#cpy').textContent='הועתק'}catch(e){$('#cpy').textContent=s.lat.toFixed(6)+', '+s.lon.toFixed(6)}};
  $('#fNow').innerHTML=`<div class="kpi"><span>גל עכשיו</span><b>${fmtM(now.hs)}</b><span>${seaState(now.hs)} ${now.dir!=null?arrow(now.dir):''} ${now.per?now.per.toFixed(1)+' שנ׳':''}</span></div><div class="kpi"><span>רוח</span><b>${Math.round(now.ws)} <small style="font-size:13px">קמ"ש</small></b><span>${arrow(now.wd,'#ff6a3d')} ${dirName(now.wd)} · ${Math.round(kt(now.ws))} קשר · משבים ${Math.round(now.wg||0)}</span></div><div class="kpi"><span>מים / אוויר</span><b>${now.sst!=null?now.sst.toFixed(1)+'°':'—'}</b><span>אוויר ${now.ta!=null?Math.round(now.ta)+'°':'—'}</span></div>`;
- const warnTxt=s.sea==='kin'?'<div class="warn">בכנרת אין מודל גלים מבצעי. גובה הגל מחושב מתחזית הרוח ומאורך המשטח הפתוח מול האתר (Fetch) בנוסחת צמיחת גלים JONSWAP.</div>':s.sea==='red'?'<div class="warn">במפרץ אילת מודלי הגלים גסים (תא אחד למפרץ). הגל מחושב כשילוב של המודל עם צמיחת גלים מהרוח המקומית לאורך המפרץ.</div>':'<div class="muted" style="margin:6px 0">הערכים הם גובה גל משמעותי מהמודל כ-1–3 ק"מ מהחוף. בקו החוף הגל לרוב נמוך מעט יותר.</div>';
+ const warnTxt=s.sea==='kin'?'<div class="warn">בכנרת אין מודל גלים מבצעי. גובה הגל מחושב מתחזית הרוח ומאורך המשטח הפתוח מול האתר (Fetch) בנוסחת צמיחת גלים JONSWAP.</div>':s.sea==='red'?'<div class="warn">במפרץ אילת מודלי הגלים גסים (תא אחד למפרץ). הגל מחושב כשילוב של המודל עם צמיחת גלים מהרוח המקומית לאורך המפרץ.</div>':'<div class="muted" style="margin:6px 0">הערכים הם גובה גל משמעותי מהמודל כ-1–3 ק"מ מהחוף. בקו החוף הגל לרוב נמוך מעט יותר.</div>'+corrNote(s,now);
  const [rt,rc]=rating(now.hs,now.ws,now.wg,deepSite(s));
  $('#fRate').innerHTML=`<span class="rate" style="background:${rc}">צלילה עכשיו: ${rt}</span>${warnTxt}`;
  // week
@@ -352,6 +392,7 @@ const renderDetail=()=>{const i=dSel*24+hSel,h=F.H[i],s=SEL;const [rt,rc]=rating
  $('#detTitle').textContent='התחזית ל-'+h.t.slice(8,10)+'/'+h.t.slice(5,7)+' בשעה '+h.t.slice(11);
  $('#det').innerHTML=`<tr><th>התאמה לצלילה</th><td><span class="rate" style="background:${rc}">${rt}</span></td></tr>
 <tr><th>גובה גל משמעותי</th><td><b>${fmtM(h.hs)}</b> · ${seaState(h.hs)} ${h.dir!=null?'· מכיוון '+dirName(h.dir)+' '+arrow(h.dir):''}</td></tr>
+${h.cf&&Math.abs(h.cf-1)>0.005?`<tr><th>תיקון לפי מצוף</th><td>×${h.cf.toFixed(2)} · לפני תיקון ${fmtM(h.hsRaw)}${h.ensRaw?' · מודלים לפני תיקון: '+h.ensRaw.map(v=>v==null?'—':v.toFixed(2)).join(' / '):''}</td></tr>`:''}
 <tr><th>מחזור גל</th><td>${h.per?h.per.toFixed(1)+' שניות':'—'}</td></tr>
 ${s.sea!=='kin'?`<tr><th>גל ים (Swell)</th><td>${fmtM(h.sw)} ${h.swd!=null?'מכיוון '+dirName(h.swd):''} ${h.swp?'· '+h.swp.toFixed(1)+' שנ׳':''}</td></tr>`:''}
 <tr><th>גל רוח מקומי</th><td>${fmtM(h.ww)}${h.F?' · משטח פתוח '+(h.F/1000).toFixed(1)+' ק"מ':''}</td></tr>
@@ -390,7 +431,7 @@ const runGrid=async(s,startT)=>{clearGrid();const sp=gridSpec(s),[a,b,c,d]=sp.bb
   let redBase=null;if(sp.mode==='red'){const j=await getJ(`${MARINE}?${coordQ([RED_PT])}&hourly=wave_height${rng}`);redBase=arr(j)[0].hourly.wave_height}
   const T=wx[0].hourly.time;const cells=[];
   pts.forEach((p,k)=>{const ws=wx[k].hourly.wind_speed_10m,wd=wx[k].hourly.wind_direction_10m;let hs;
-   if(sp.mode==='med'){hs=mr[k].hourly.wave_height;if(!hs||hs.every(v=>v==null))return}
+   if(sp.mode==='med'){hs=mr[k].hourly.wave_height;if(!hs||hs.every(v=>v==null))return;hs=hs.map((v,q)=>v==null?null:v*corrF(p[0],p[1],tMs(T[q],wx[0].utc_offset_seconds),'best'))}
    else{const P=sp.mode==='kin'?KIN:RED;hs=ws.map((v,t)=>{const f=fetchWave(v,wd[t],p[0],p[1],P).hs;return sp.mode==='red'?Math.hypot(redBase?.[t]??0,f):f})}
    cells.push({p,hs,ws,wd})});
   const layer=L.layerGroup().addTo(map);const h2=sp.st/2;
@@ -454,6 +495,8 @@ $('#p-src').innerHTML=`<h2>הסקר: מאיפה מגיעים הנתונים</h2>
 <p>GoSurf הכי קרובה לצורך (מודל ייעודי לחופי ישראל ומצלמות), אבל היא בנויה לגולשים: אין בה אתרי צלילה, ספינות טרופות, כנרת או אילת. Windy ו-Surfline גלובליות ולא מכירות אתרי צלילה. "מצב הים" עונה על שאלת הראות, לא על הגלים. ISRAMAR הוא המודל החופי המפורט ביותר, אבל אין לו API פתוח. המודל הטוב ביותר לאפליקציה הוא שילוב: חציון של שלושה מודלים, תיקון מקומי לכנרת ולאילת, וקישור ל-ISRAMAR, GoSurf והמצלמות לאימות לפני יציאה.</p>
 <h3>סולם ההתאמה לצלילה</h3>
 <p class="muted">טוב: גל עד 50 ס"מ ורוח עד 18 קמ"ש · סביר: עד 90 ס"מ · קשה: עד 1.3 מ׳ · לא מומלץ: מעל 1.3 מ׳ או משבים מעל 45 קמ"ש. באתרי ספינות בעומק 20 מ׳ ומעלה (יציאה בסירה) הספים גבוהים ב-20 ס"מ. זו הערכה בלבד. ההחלטה בשטח היא של הצולל ומנהל הצלילה, לפי חוק הצלילה.</p>
+<h3>תיקון לפי מדידות מצופים</h3>
+<p>בכל טעינה האפליקציה בודקת את מדידות הגלים של מצוף חדרה (ISRAMAR, כ-2 ק"מ מהחוף; אותן מדידות שמוצגות ב-4surfers) ומשווה את 6 השעות האחרונות למה שכל מודל חזה באותן שעות במיקום המצוף. היחס בין הנמדד לחזוי הוא מקדם התיקון (מוגבל ל-×0.35 עד ×1.8), ומחושב לכל מודל בנפרד. התיקון מלא בשעת המדידה, ונחלש בהדרגה בזמן (מחצית בערך אחרי 17 שעות) ובמרחק מהמצוף (מחצית בערך במרחק 50 ק"מ). מצוף שיקמונה נכלל אוטומטית כשהוא חוזר לשדר; מדידה ישנה מ-6 שעות לא משמשת לתיקון. היסטוריית המדידות נשמרת כל שעה ע"י משימה אוטומטית ב-GitHub.</p>
 <h3>אתרי הצלילה</h3>
 <p class="muted">68 האתרים לקוחים מהמהדורה הסופית של "ספינות טרופות בחופי הים התיכון" (palbio april 2026 rev14). נקודות הציון נקראו מקודי ה-QR בכל עמוד ספינה: 53 אתרים. ב-13 אתרים קוד ה-QR הוא קישור מקוצר של Google Maps שעוד לא פוענח; עבורם הוצגו נ"צ מכתב היד (סבב 3) בסימון סגול. ל-MV Athelmonarch אין נ"צ בספר, ולבית הקברות לספינות של יפו יש רק קישורים. אתרים באילת ובכנרת אפשר להוסיף בלשונית "הוספת אתרים".</p>`;
 
