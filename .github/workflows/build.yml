@@ -30,10 +30,14 @@ jobs:
         with: { gradle-version: '8.7' }
       - name: Bundle web app into APK
         run: mkdir -p android/app/src/main/assets && cp web/index.html android/app/src/main/assets/
-      - name: Build APK
-        working-directory: android
-        run: gradle --no-daemon assembleDebug
-      - run: cp android/app/build/outputs/apk/debug/app-debug.apk matzav-hayam.apk
+      - name: Build APK (permanent signature when the key secrets exist)
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KS_B64" ]; then echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.jks"; export KEYSTORE_FILE="$RUNNER_TEMP/release.jks"; fi
+          cd android && gradle --no-daemon assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk ../matzav-hayam.apk
       - uses: actions/upload-artifact@v4
         with: { name: matzav-hayam-apk, path: matzav-hayam.apk }
       - name: Publish release
